@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 플립북</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:linear-gradient(135deg, #f7f8fa 0%, #eceef2 55%, #f1f2f5 100%);
+    font-family:'Pretendard','Noto Sans KR',sans-serif;color:#333844;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100%;padding:26px 16px 34px;position:relative;
+  }
+  .back-link{
+    position:absolute;top:22px;left:24px;
+    color:#8b93a3;font-size:12.5px;text-decoration:none;font-weight:600;
+    display:flex;align-items:center;gap:5px;
+  }
+  .back-link:hover{color:#2c313c;}
+
+  .hdr-sub{
+    font-size:11.5px;color:#9aa2b1;letter-spacing:.18em;font-weight:700;
+    text-align:center;margin-bottom:8px;text-transform:uppercase;
+  }
+  .hdr-title{font-size:19px;font-weight:800;color:#2c313c;text-align:center;margin-bottom:40px;}
+
+  .stage-wrap{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:center;width:100%;}
+
+  .zoom-viewport{
+    position:relative;
+    height:min(560px,66vh);
+    aspect-ratio:var(--ar,0.707);
+    overflow:hidden;
+    touch-action:none;
+    transition:aspect-ratio .35s ease;
+  }
+  .stage{
+    position:relative;width:100%;height:100%;
+    perspective:2400px;
+    filter:drop-shadow(0 16px 38px rgba(30,34,48,.16)) drop-shadow(0 2px 8px rgba(30,34,48,.08));
+    transform-origin:center center;
+    transition:transform .15s ease-out;
+    cursor:grab;
+  }
+  .stage.dragging{cursor:grabbing;transition:none;}
+
+  .page-layer{
+    position:absolute;inset:0;overflow:hidden;z-index:1;
+    background-size:cover;background-position:center;background-color:#ffffff;
+  }
+  .page-layer.half{inset:auto;top:0;bottom:0;width:50%;}
+  .page-layer.half.left{left:0;}
+  .page-layer.half.right{right:0;}
+
+  .flip-leaf{
+    display:none;
+    position:absolute;top:0;bottom:0;z-index:5;
+    transform-style:preserve-3d;
+  }
+  .leaf-face{
+    position:absolute;inset:0;overflow:hidden;
+    background-size:cover;background-position:center;background-color:#ffffff;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  }
+  .leaf-face.back{transform:rotateY(180deg);}
+  .flip-shade{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;opacity:0;}
+  .spine-shadow{
+    position:absolute;top:0;bottom:0;left:50%;width:70px;margin-left:-35px;z-index:3;
+    background:linear-gradient(to right, rgba(20,20,30,0) 0%, rgba(20,20,30,.14) 50%, rgba(20,20,30,0) 100%);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .spine-shadow.on{opacity:1;}
+
+  .corner-zone{position:absolute;top:0;bottom:0;width:32%;z-index:8;cursor:pointer;}
+  .corner-zone.left{left:0;}
+  .corner-zone.right{right:0;}
+
+  .controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap;}
+  .ctl-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:36px;height:36px;border-radius:50%;font-size:15px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .ctl-btn:hover:not(:disabled){border-color:#c7ccd8;color:#1c2230;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .ctl-btn:disabled{opacity:.28;cursor:default;}
+  .page-count{font-size:12.5px;color:#7d8494;font-weight:700;min-width:78px;text-align:center;}
+  .zoom-pct{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#7d8494;
+    font-size:11.5px;font-weight:700;padding:0 13px;height:36px;border-radius:18px;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;cursor:pointer;min-width:50px;justify-content:center;
+  }
+  .zoom-pct:hover{border-color:#c7ccd8;color:#1c2230;}
+  .divider{width:1px;height:20px;background:#d8dbe2;}
+
+  .hint{font-size:11px;color:#a7acb8;margin-top:16px;text-align:center;max-width:560px;line-height:1.7;}
+
+  .zoom-viewport.zoomed{
+    position:fixed;inset:0;width:100vw;height:100vh;z-index:300;
+    aspect-ratio:auto;
+    background:rgba(241,242,245,.97);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;padding:52px;
+    transition:none;
+  }
+  .zoom-viewport.zoomed .stage{
+    width:auto;height:auto;max-width:100%;max-height:100%;
+    aspect-ratio:var(--ar,0.707);
+  }
+  body.is-zoomed{overflow:hidden;}
+  .zoom-exit{
+    display:none;position:fixed;top:22px;right:24px;z-index:301;
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer;
+    box-shadow:0 3px 10px rgba(20,24,36,.14);
+    align-items:center;justify-content:center;transition:all .15s;
+  }
+  .zoom-exit:hover{border-color:#c7ccd8;color:#1c2230;}
+  body.is-zoomed .zoom-exit{display:flex;}
+
+  /* ── 기본 틀 추가분: 재료 고르기 화면 · 글/그림 쪽 · 좁은 화면 ── */
+  .zoom-viewport{height:min(560px,66vh,calc((100vw - 32px) / var(--ar,0.707)));}
+  .pg-html{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#ffffff;}
+  .book-hidden{display:none !important;}
+  .start-panel{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);border-radius:22px;
+    box-shadow:0 16px 38px rgba(30,34,48,.10),0 2px 8px rgba(30,34,48,.06);
+    padding:34px 30px;width:min(460px,100%);text-align:center;
+    display:flex;flex-direction:column;gap:16px;align-items:center;
+  }
+  .start-panel.drag{border-color:#9aa2b1;box-shadow:0 0 0 4px rgba(154,162,177,.18),0 16px 38px rgba(30,34,48,.10);}
+  .start-panel h2{font-size:17px;font-weight:800;color:#2c313c;}
+  .start-panel p{font-size:12.5px;color:#8b93a3;line-height:1.7;}
+  .start-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+  .start-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.10);color:#2c313c;
+    font:inherit;font-size:13.5px;font-weight:700;padding:0 18px;height:42px;border-radius:21px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);transition:all .15s;
+  }
+  .start-btn:hover{border-color:#c7ccd8;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .start-prog{font-size:12.5px;color:#5b6270;font-weight:700;min-height:20px;}
+</style>
+</head>
+<body>
+
+  <a id="back-link" class="back-link" href="#" style="display:none">← 돌아가기</a>
+
+  <div id="hdr-sub" class="hdr-sub"></div>
+  <div id="hdr-title" class="hdr-title"></div>
+
+  <div class="stage-wrap">
+    <div id="start-panel" class="start-panel book-hidden">
+      <h2>책을 펼칠 재료를 골라 주세요</h2>
+      <div class="start-btns">
+        <button class="start-btn" id="pick-pdf" type="button">📂 PDF 열기</button>
+        <button class="start-btn" id="pick-photos" type="button">🖼️ 사진 고르기</button>
+        <button class="start-btn" id="pick-sample" type="button">👀 예시 책 보기</button>
+      </div>
+      <p>PDF나 사진을 이 상자에 끌어다 놓아도 돼요.<br>파일은 서버로 보내지 않고 이 브라우저 안에서만 써요.</p>
+      <div id="start-prog" class="start-prog"></div>
+      <input id="file-pdf" type="file" accept="application/pdf" hidden>
+      <input id="file-photos" type="file" accept="image/*" multiple hidden>
+    </div>
+    <button id="zoom-exit" class="zoom-exit" title="확대 닫기">✕</button>
+    <div id="zoom-viewport" class="zoom-viewport book-hidden">
+      <div id="stage" class="stage">
+        <div id="slot-cover" class="page-layer"></div>
+        <div id="slot-left" class="page-layer half left"></div>
+        <div id="slot-right" class="page-layer half right"></div>
+        <div id="flip-leaf" class="flip-leaf">
+          <div id="leaf-front" class="leaf-face"></div>
+          <div id="leaf-back" class="leaf-face back"></div>
+        </div>
+        <div id="flip-shade" class="flip-shade"></div>
+        <div id="spine-shadow" class="spine-shadow"></div>
+        <div id="zone-prev" class="corner-zone left"></div>
+        <div id="zone-next" class="corner-zone right"></div>
+      </div>
+    </div>
+
+    <div id="controls" class="controls book-hidden">
+      <button id="btn-prev" class="ctl-btn">‹</button>
+      <div id="page-count" class="page-count">표지 1 / 1</div>
+      <button id="btn-next" class="ctl-btn">›</button>
+      <div class="divider"></div>
+      <button id="btn-zoom-out" class="ctl-btn">−</button>
+      <div id="zoom-pct" class="zoom-pct" title="클릭하면 100%로 초기화">100%</div>
+      <button id="btn-zoom-in" class="ctl-btn">+</button>
+    </div>
+    <div id="hint" class="hint book-hidden">좌우 가장자리 클릭 · 버튼 · 방향키(← →)로 한 장씩 넘기기 &nbsp;·&nbsp; 휠/핀치/+ − 로 확대·축소 &nbsp;·&nbsp; 태블릿은 밀어서 넘기기 &nbsp;·&nbsp; 확대 중에는 드래그로 이동</div>
+  </div>
+
+<script>
+// ✏️ ===== 여기부터 바꿔도 돼요 =====
+const BOOK = {
+  sub: "마음을 쉬어가는 작은 그림 에세이",
+  title: "우리만의 속도로 걷는 산책길",
+  back: "", backLabel: "돌아가기",
+  pdf: "",
+  photos: [],
+  pageW: 600, pageH: 848
+};
+
+// 글·그림 쪽: 쪽 순서대로 { html: "..." }. 첫 번째가 표지예요.
+const PAGES_HTML = [
+  // 1쪽: 표지
+  {
+    html: `
+    <div style="width:600px;height:848px;background:linear-gradient(165deg,#fdf6eb 0%,#f5e6d3 60%,#ebd5bc 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:74px 54px 64px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#4a3b32;position:relative;box-sizing:border-box;">
+      <div style="position:absolute;inset:22px;border:1.5px solid rgba(138,108,82,0.28);border-radius:18px;pointer-events:none;"></div>
+      <div style="text-align:center;margin-top:10px;">
+        <div style="display:inline-block;padding:6px 16px;border-radius:20px;background:rgba(255,255,255,0.65);font-size:13px;font-weight:700;letter-spacing:0.14em;color:#8c6d53;margin-bottom:24px;">SLOW WALK ESSAY</div>
+        <h1 style="font-size:40px;font-weight:800;line-height:1.35;color:#3d2f27;letter-spacing:-0.02em;">우리만의 속도로<br>걷는 산책길</h1>
+        <p style="font-size:17px;color:#7a6456;margin-top:16px;font-weight:500;">조금 늦어도 괜찮아, 함께라면 충분하니까</p>
+      </div>
+
+      <div style="width:300px;height:300px;display:flex;align-items:center;justify-content:center;">
+        <svg viewBox="0 0 300 300" width="300" height="300">
+          <circle cx="150" cy="150" r="132" fill="#fffaf3" opacity="0.85"/>
+          <circle cx="215" cy="92" r="24" fill="#f6c270" opacity="0.75"/>
+          <path d="M 35 205 Q 150 175 265 205 L 265 245 Q 150 265 35 245 Z" fill="#d9e2cc"/>
+          <path d="M 110 245 Q 145 215 135 190 Q 160 190 185 245 Z" fill="#f3e5d0"/>
+          <!-- 나란히 걷는 두 사람 실루엣 일러스트 -->
+          <circle cx="128" cy="142" r="13" fill="#6b5344"/>
+          <path d="M 113 160 C 113 155, 143 155, 143 160 L 146 202 L 110 202 Z" fill="#e08e6d" rx="8"/>
+          <circle cx="168" cy="148" r="12" fill="#6b5344"/>
+          <path d="M 154 165 C 154 160, 182 160, 182 165 L 185 202 L 151 202 Z" fill="#7fa38b" rx="8"/>
+          <path d="M 141 178 Q 148 183 155 178" stroke="#6b5344" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <div style="text-align:center;">
+        <div style="width:36px;height:2px;background:#c4a992;margin:0 auto 14px;"></div>
+        <div style="font-size:14px;font-weight:600;color:#7a6456;">지친 오늘을 건너는 당신에게 보내는 위로</div>
+      </div>
+    </div>`
+  },
+
+  // 2쪽: 프롤로그 / 1장
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#fffcf7;padding:64px 56px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#3d352e;box-sizing:border-box;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#b8926a;letter-spacing:0.15em;margin-bottom:10px;">CHAPTER 01</div>
+        <h2 style="font-size:28px;font-weight:800;line-height:1.4;color:#2f2721;">숨이 차오를 땐<br>잠시 멈춰 서도 좋아요</h2>
+      </div>
+
+      <div style="margin:20px 0;background:#f7efe4;border-radius:24px;padding:34px;display:flex;align-items:center;justify-content:center;">
+        <svg viewBox="0 0 260 190" width="260" height="190">
+          <!-- 공원 벤치와 노을 -->
+          <circle cx="130" cy="85" r="48" fill="#f7c873" opacity="0.45"/>
+          <rect x="55" y="112" width="150" height="10" rx="4" fill="#a67c52"/>
+          <rect x="55" y="128" width="150" height="12" rx="4" fill="#8c643e"/>
+          <rect x="68" y="112" width="8" height="48" fill="#5c4738"/>
+          <rect x="184" y="112" width="8" height="48" fill="#5c4738"/>
+          <path d="M 30 160 L 230 160" stroke="#cbbba8" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="205" cy="146" r="10" fill="#8fb399"/>
+          <circle cx="216" cy="150" r="8" fill="#a7c4ae"/>
+        </svg>
+      </div>
+
+      <div style="font-size:18.5px;line-height:1.9;color:#4e443c;word-break:keep-all;">
+        <p style="margin-bottom:18px;">하루를 마치고 돌아오는 길, 어깨 위에 내려앉은 피로가 유독 무겁게 느껴지는 날이 있습니다.</p>
+        <p style="margin-bottom:18px;">모두가 앞만 보고 전력 질주하는 것 같아 괜히 마음이 조급해지기도 하지요.</p>
+        <p style="font-weight:700;color:#8c5e35;">하지만 괜찮아요. 숨이 턱 끝까지 차오를 땐, 길가 벤치에 잠시 앉아 물 한 모금 마시며 쉬어가도 됩니다.</p>
+      </div>
+
+      <div style="text-align:left;font-size:13px;color:#b0a396;font-weight:600;">02</div>
+    </div>`
+  },
+
+  // 3쪽: 2장
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#f6f9f6;padding:64px 56px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2e3a32;box-sizing:border-box;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#6c947a;letter-spacing:0.15em;margin-bottom:10px;">CHAPTER 02</div>
+        <h2 style="font-size:28px;font-weight:800;line-height:1.4;color:#222e26;">세상의 시계가 아닌<br>나의 보폭에 맞추기</h2>
+      </div>
+
+      <div style="margin:20px 0;background:#e8f0ea;border-radius:24px;padding:34px;display:flex;align-items:center;justify-content:center;">
+        <svg viewBox="0 0 260 190" width="260" height="190">
+          <!-- 나침반과 발자국 일러스트 -->
+          <circle cx="130" cy="95" r="56" fill="#ffffff" stroke="#8ab096" stroke-width="4"/>
+          <circle cx="130" cy="95" r="46" fill="none" stroke="#d0e0d5" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <polygon points="130,52 140,95 130,104 120,95" fill="#e08e6d"/>
+          <polygon points="130,138 140,95 130,86 120,95" fill="#7fa38b"/>
+          <circle cx="130" cy="95" r="5" fill="#3d4f43"/>
+        </svg>
+      </div>
+
+      <div style="font-size:18.5px;line-height:1.9;color:#3d4d42;word-break:keep-all;">
+        <p style="margin-bottom:18px;">꽃마다 피어나는 계절이 다르듯, 사람마다 걸어가는 리듬도 저마다 다릅니다.</p>
+        <p style="margin-bottom:18px;">남들보다 조금 돌아가는 길에서는 빠른 걸음으로는 결코 보지 못했을 작은 들꽃과 바람의 결을 만날 수 있어요.</p>
+        <p style="font-weight:700;color:#4a7859;">누군가의 기준에 나를 억지로 끼워 맞추지 마세요. 당신의 걸음은 이미 가장 알맞은 속도로 나아가고 있습니다.</p>
+      </div>
+
+      <div style="text-align:right;font-size:13px;color:#9eb0a3;font-weight:600;">03</div>
+    </div>`
+  },
+
+  // 4쪽: 3장
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#fffbf5;padding:64px 56px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#3d352e;box-sizing:border-box;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#d18362;letter-spacing:0.15em;margin-bottom:10px;">CHAPTER 03</div>
+        <h2 style="font-size:28px;font-weight:800;line-height:1.4;color:#2f2721;">부담은 내려놓고<br>오늘의 작은 기쁨만 챙기기</h2>
+      </div>
+
+      <div style="margin:20px 0;background:#fceddf;border-radius:24px;padding:34px;display:flex;align-items:center;justify-content:center;">
+        <svg viewBox="0 0 260 190" width="260" height="190">
+          <!-- 따뜻한 머그컵과 책 -->
+          <rect x="65" y="132" width="130" height="14" rx="5" fill="#d9a78b"/>
+          <path d="M 98 86 L 154 86 L 150 132 L 102 132 Z" fill="#ffffff" stroke="#d18362" stroke-width="3"/>
+          <path d="M 154 96 C 170 96, 170 118, 152 118" fill="none" stroke="#d18362" stroke-width="3" stroke-linecap="round"/>
+          <path d="M 114 72 Q 110 60 116 50" fill="none" stroke="#e0a98f" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M 134 72 Q 130 60 136 50" fill="none" stroke="#e0a98f" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <div style="font-size:18.5px;line-height:1.9;color:#4e443c;word-break:keep-all;">
+        <p style="margin-bottom:18px;">매일 완벽한 결과를 만들어내야 한다는 마음의 짐을 잠시 문밖에 내려놓아 보세요.</p>
+        <p style="margin-bottom:18px;">따뜻한 차 한 잔의 온기, 창틈으로 스며드는 오후의 햇살처럼 사소한 순간들이 모여 우리의 하루를 단단하게 지탱해 줍니다.</p>
+        <p style="font-weight:700;color:#b8623d;">오늘 하루를 무사히 건너온 것만으로도 당신은 충분히 잘해냈습니다.</p>
+      </div>
+
+      <div style="text-align:left;font-size:13px;color:#b0a396;font-weight:600;">04</div>
+    </div>`
+  },
+
+  // 5쪽: 4장
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#f5f7fb;padding:64px 56px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2c3342;box-sizing:border-box;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#6c82ab;letter-spacing:0.15em;margin-bottom:10px;">CHAPTER 04</div>
+        <h2 style="font-size:28px;font-weight:800;line-height:1.4;color:#202633;">혼자가 아니라는 사실이<br>건네는 가장 큰 용기</h2>
+      </div>
+
+      <div style="margin:20px 0;background:#e6ecf7;border-radius:24px;padding:34px;display:flex;align-items:center;justify-content:center;">
+        <svg viewBox="0 0 260 190" width="260" height="190">
+          <!-- 비를 막아주는 큰 우산 아래 두 사람 -->
+          <path d="M 65 95 C 65 45, 195 45, 195 95 Z" fill="#6c82ab"/>
+          <path d="M 130 95 L 130 148 C 130 156, 120 156, 120 148" fill="none" stroke="#4a5b7a" stroke-width="3.5" stroke-linecap="round"/>
+          <circle cx="105" cy="126" r="11" fill="#e08e6d"/>
+          <circle cx="155" cy="126" r="11" fill="#7fa38b"/>
+          <path d="M 92 156 C 92 142, 118 142, 118 156" fill="#e08e6d"/>
+          <path d="M 142 156 C 142 142, 168 142, 168 156" fill="#7fa38b"/>
+          <line x1="45" y1="55" x2="40" y2="70" stroke="#9fb2d4" stroke-width="2" stroke-linecap="round"/>
+          <line x1="215" y1="65" x2="210" y2="80" stroke="#9fb2d4" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <div style="font-size:18.5px;line-height:1.9;color:#3d4659;word-break:keep-all;">
+        <p style="margin-bottom:18px;">예고 없이 소나기가 쏟아지는 날에도, 함께 우산을 기울여 줄 사람이 곁에 있다면 비 맞는 일조차 두렵지 않습니다.</p>
+        <p style="margin-bottom:18px;">거창한 말로 위로하지 않아도 괜찮아요. 그저 곁에 머물며 같은 풍경을 바라보는 것만으로 마음에는 다시 온기가 차오릅니다.</p>
+        <p style="font-weight:700;color:#4b638f;">당신의 곁을 지키는 소중한 사람들과 서로의 온기를 나누며 걸어가세요.</p>
+      </div>
+
+      <div style="text-align:right;font-size:13px;color:#9ba5b8;font-weight:600;">05</div>
+    </div>`
+  },
+
+  // 6쪽: 5장 (함께 살아가는 기쁨)
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#fdf8f2;padding:64px 56px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#3d352e;box-sizing:border-box;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#c28b59;letter-spacing:0.15em;margin-bottom:10px;">CHAPTER 05</div>
+        <h2 style="font-size:28px;font-weight:800;line-height:1.4;color:#2f2721;">발맞춰 걷는 이 길 위에서<br>피어나는 우리의 계절</h2>
+      </div>
+
+      <div style="margin:20px 0;background:#f5eadc;border-radius:24px;padding:34px;display:flex;align-items:center;justify-content:center;">
+        <svg viewBox="0 0 260 190" width="260" height="190">
+          <!-- 이어진 언덕과 작은 집, 하트 구름 -->
+          <path d="M 20 155 Q 90 110 160 155 Z" fill="#b8cfb8"/>
+          <path d="M 100 155 Q 175 105 245 155 Z" fill="#9ab89a"/>
+          <rect x="118" y="102" width="26" height="22" fill="#ffffff"/>
+          <polygon points="114,102 131,88 148,102" fill="#e08e6d"/>
+          <path d="M 130 58 C 125 50, 115 54, 118 62 C 121 69, 130 74, 130 74 C 130 74, 139 69, 142 62 C 145 54, 135 50, 130 58 Z" fill="#e88a78"/>
+        </svg>
+      </div>
+
+      <div style="font-size:18.5px;line-height:1.9;color:#4e443c;word-break:keep-all;">
+        <p style="margin-bottom:18px;">먼 훗날 오늘을 돌아보았을 때, 우리를 미소 짓게 만드는 건 얼마나 빨리 도착했는지가 아닐 거예요.</p>
+        <p style="margin-bottom:18px;">서로의 보폭을 기다려 주며 나누었던 다정한 눈빛과, 함께 웃었던 평범한 저녁 식탁의 기억들일 테니까요.</p>
+        <p style="font-weight:700;color:#996638;">사랑하는 사람들과 손을 맞잡고, 오늘이라는 선물을 천천히 살아가 보아요.</p>
+      </div>
+
+      <div style="text-align:left;font-size:13px;color:#b0a396;font-weight:600;">06</div>
+    </div>`
+  },
+
+  // 7쪽: 독자를 위한 작은 약속 메모
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#fffdf9;padding:68px 56px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#3d352e;box-sizing:border-box;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#9e8875;letter-spacing:0.15em;margin-bottom:12px;">NOTE FOR YOU</div>
+        <h2 style="font-size:26px;font-weight:800;line-height:1.4;color:#2f2721;">오늘 나에게 건네는<br>세 가지 다정한 약속</h2>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:22px;margin:16px 0;">
+        <div style="background:#f9f3ea;border-left:4px solid #d18362;padding:22px 24px;border-radius:0 16px 16px 0;">
+          <div style="font-size:15px;font-weight:800;color:#b8623d;margin-bottom:6px;">첫째, 비교하지 않기</div>
+          <div style="font-size:16.5px;line-height:1.65;color:#4e443c;">어제의 나보다 조금 더 나를 아껴주는 것만으로 충분합니다.</div>
+        </div>
+
+        <div style="background:#f1f6f2;border-left:4px solid #7fa38b;padding:22px 24px;border-radius:0 16px 16px 0;">
+          <div style="font-size:15px;font-weight:800;color:#4a7859;margin-bottom:6px;">둘째, 쉼표를 허락하기</div>
+          <div style="font-size:16.5px;line-height:1.65;color:#3d4d42;">지칠 땐 아무것도 하지 않고 온전히 쉬어가는 시간을 선물하세요.</div>
+        </div>
+
+        <div style="background:#f0f4fa;border-left:4px solid #6c82ab;padding:22px 24px;border-radius:0 16px 16px 0;">
+          <div style="font-size:15px;font-weight:800;color:#4b638f;margin-bottom:6px;">셋째, 마음 표현하기</div>
+          <div style="font-size:16.5px;line-height:1.65;color:#3d4659;">곁에 있는 소중한 사람에게 "함께해 줘서 고마워"라고 말해 보세요.</div>
+        </div>
+      </div>
+
+      <div style="text-align:right;font-size:13px;color:#b0a396;font-weight:600;">07</div>
+    </div>`
+  },
+
+  // 8쪽: 워크북 1 - 나의 속도와 마음 들여다보기
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#fcfaf5;padding:60px 52px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#3d352e;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;padding:4px 12px;border-radius:12px;background:#efe6d8;font-size:11.5px;font-weight:700;color:#8c6d53;letter-spacing:0.12em;margin-bottom:10px;">WORKBOOK 01 · 나의 속도로</div>
+        <h2 style="font-size:25px;font-weight:800;line-height:1.35;color:#2f2721;">잠시 멈춰 서서<br>나의 오늘을 적어보는 시간</h2>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:22px;margin:10px 0;">
+        <!-- 질문 1 -->
+        <div style="background:#ffffff;border:1.5px solid #e6dccf;border-radius:18px;padding:22px 24px;">
+          <div style="font-size:15.5px;font-weight:800;color:#8c5e35;margin-bottom:12px;">Q1. 요즘 나를 가장 조급하게 만들었던 마음의 짐은 무엇인가요?</div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6c9b8;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6c9b8;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6c9b8;"></div>
+        </div>
+
+        <!-- 질문 2 -->
+        <div style="background:#ffffff;border:1.5px solid #e6dccf;border-radius:18px;padding:22px 24px;">
+          <div style="font-size:15.5px;font-weight:800;color:#4a7859;margin-bottom:12px;">Q2. 남들의 속도를 신경 쓰지 않고, 오직 나만의 리듬으로 즐기고 싶은 일은 무엇인가요?</div>
+          <div style="height:28px;border-bottom:1.5px dashed #c8d6cc;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #c8d6cc;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #c8d6cc;"></div>
+        </div>
+
+        <!-- 오늘의 기분 체크 -->
+        <div style="background:#f6efe6;border-radius:16px;padding:16px 22px;display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:14px;font-weight:700;color:#6b5848;">지금 내 마음의 날씨</span>
+          <div style="display:flex;gap:14px;font-size:14px;color:#5c4d40;font-weight:600;">
+            <span>☀️ 맑음</span>
+            <span>⛅ 구름 조금</span>
+            <span>🌧️ 비 내림</span>
+            <span>🌈 맑아지는 중</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="text-align:left;font-size:13px;color:#b0a396;font-weight:600;">08</div>
+    </div>`
+  },
+
+  // 9쪽: 워크북 2 - 사랑하는 사람들과 함께하는 기록
+  {
+    html: `
+    <div style="width:600px;height:848px;background:#f7f9fc;padding:60px 52px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2c3342;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;padding:4px 12px;border-radius:12px;background:#e3ebf5;font-size:11.5px;font-weight:700;color:#587099;letter-spacing:0.12em;margin-bottom:10px;">WORKBOOK 02 · 함께 걷는 길</div>
+        <h2 style="font-size:25px;font-weight:800;line-height:1.35;color:#202633;">이 길을 함께 걸어가고 싶은<br>소중한 사람들에게</h2>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:22px;margin:10px 0;">
+        <!-- 질문 3 -->
+        <div style="background:#ffffff;border:1.5px solid #dce3ee;border-radius:18px;padding:22px 24px;">
+          <div style="font-size:15.5px;font-weight:800;color:#4b638f;margin-bottom:12px;">Q3. 힘들고 지칠 때 떠올리기만 해도 힘이 나는 내 곁의 사람은 누구인가요?</div>
+          <div style="height:28px;border-bottom:1.5px dashed #c9d3e3;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #c9d3e3;"></div>
+        </div>
+
+        <!-- 편지 쓰기 칸 -->
+        <div style="background:#ffffff;border:1.5px solid #dce3ee;border-radius:18px;padding:22px 24px;position:relative;">
+          <div style="font-size:15.5px;font-weight:800;color:#b8623d;margin-bottom:10px;">💌 나에게, 혹은 사랑하는 사람에게 건네는 짧은 편지</div>
+          <div style="font-size:13.5px;color:#8b95a6;margin-bottom:12px;">To. ＿＿＿＿＿＿＿＿＿＿＿</div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6dde8;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6dde8;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6dde8;margin-bottom:8px;"></div>
+          <div style="height:28px;border-bottom:1.5px dashed #d6dde8;margin-bottom:12px;"></div>
+          <div style="text-align:right;font-size:13.5px;color:#8b95a6;">From. ＿＿＿＿＿＿＿＿＿＿＿</div>
+        </div>
+      </div>
+
+      <div style="text-align:right;font-size:13px;color:#9ba5b8;font-weight:600;">09</div>
+    </div>`
+  },
+
+  // 10쪽: 뒷표지 (에필로그)
+  {
+    html: `
+    <div style="width:600px;height:848px;background:linear-gradient(165deg,#f5e6d3 0%,#fdf6eb 100%);padding:74px 56px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#4a3b32;position:relative;box-sizing:border-box;">
+      <div style="position:absolute;inset:22px;border:1.5px solid rgba(138,108,82,0.22);border-radius:18px;pointer-events:none;"></div>
+      <div style="font-size:42px;margin-bottom:24px;">🌿</div>
+      <h2 style="font-size:26px;font-weight:800;line-height:1.5;color:#3d2f27;margin-bottom:20px;">천천히 걸어도 괜찮아요.<br>우리는 지금 가장 따뜻한 길을<br>함께 걷고 있으니까요.</h2>
+      <div style="width:40px;height:2px;background:#c4a992;margin:20px auto;"></div>
+      <p style="font-size:15.5px;line-height:1.8;color:#7a6456;margin-bottom:48px;">당신의 모든 내일이<br>부담 없이 평온하기를 응원합니다.</p>
+      <div style="font-size:13px;font-weight:700;letter-spacing:0.16em;color:#9c826b;">우리만의 속도로 걷는 산책길 · 끝</div>
+    </div>`
+  }
+];
+
+// 추가 기능 자리: 책이 준비되면 실행돼요.
+// 쓸 수 있는 것: BOOKAPI.goNext(), BOOKAPI.goPrev(), BOOKAPI.goTo(쪽), BOOKAPI.total,
+//               window.onPageChange = (지금쪽) => { ... }
+function extras(){
+  // 1. 오디오 객체 및 숨겨진 음악 파일 선택창 생성 (첨부하신 파일명 우선 연결)
+  const DEFAULT_SONG = '너만의 속도로 (Remix).mp3';
+  const audio = new Audio(DEFAULT_SONG);
+  audio.loop = true;
+
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'audio/*';
+  fileInput.style.display = 'none';
+  document.body.appendChild(fileInput);
+
+  // 2. 하단 컨트롤 바(.controls)에 기존 흰 동그라미(.ctl-btn) 버튼 추가
+  const controls = document.getElementById('controls');
+  const div = document.createElement('div');
+  div.className = 'divider';
+
+  const btnMusic = document.createElement('button');
+  btnMusic.className = 'ctl-btn';
+  btnMusic.title = '배경음악 재생 / 일시정지';
+  btnMusic.textContent = '🎵';
+
+  const btnPickAudio = document.createElement('button');
+  btnPickAudio.className = 'ctl-btn';
+  btnPickAudio.title = '음악 파일을 HTML 안에 영구 탑재하여 저장하기';
+  btnPickAudio.textContent = '💾';
+
+  // 이미 음악 데이터가 내장된 완성본 상태라면 💾 버튼은 숨김 처리
+  const isEmbedded = audio.src.startsWith('data:audio');
+
+  controls.appendChild(div);
+  controls.appendChild(btnMusic);
+  if (!isEmbedded) {
+    controls.appendChild(btnPickAudio);
+  }
+
+  let isPlaying = false;
+  let autoStarted = false;
+  let hasCustomFile = isEmbedded;
+
+  function updateBtnState() {
+    btnMusic.textContent = isPlaying ? '⏸' : '🎵';
+  }
+
+  function showToast(msg) {
+    let toast = document.getElementById('music-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'music-toast';
+      toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(44,49,60,0.92);color:#fff;padding:10px 20px;border-radius:20px;font-size:12.5px;font-weight:600;z-index:999;box-shadow:0 4px 12px rgba(0,0,0,0.18);transition:opacity 0.3s;text-align:center;line-height:1.5;';
+      document.body.appendChild(toast);
+    }
+    toast.innerHTML = msg;
+    toast.style.opacity = '1';
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => { toast.style.opacity = '0'; }, 4200);
+  }
+
+  function playAudio(isAuto = false) {
+    audio.play().then(() => {
+      isPlaying = true;
+      autoStarted = true;
+      updateBtnState();
+    }).catch(() => {
+      isPlaying = false;
+      updateBtnState();
+      if (!hasCustomFile) {
+        showToast('하단의 <b>💾 버튼</b>을 눌러 <b>너만의 속도로 (Remix).mp3</b>를 선택하면<br>노래가 파일에 완전히 탑재되어 어디서든 바로 재생돼요!');
+      } else if (!isAuto) {
+        showToast('하단의 <b>🎵 버튼</b>을 눌러 배경음악을 재생해 보세요.');
+      }
+    });
+  }
+
+  // 재생 / 일시정지 토글
+  btnMusic.addEventListener('click', () => {
+    if (isPlaying) {
+      audio.pause();
+      isPlaying = false;
+      updateBtnState();
+    } else {
+      playAudio(false);
+    }
+  });
+
+  // 💾 버튼 클릭 시 파일 선택창 열기
+  btnPickAudio.addEventListener('click', () => {
+    fileInput.click();
+  });
+
+  // 파일 선택 시 즉시 재생 + 음악 데이터가 내장된 단일 HTML 파일로 다운로드
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    showToast('노래를 HTML 파일 안에 탑재하는 중입니다. 잠시만 기다려 주세요…');
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const base64DataUrl = evt.target.result;
+      audio.src = base64DataUrl;
+      hasCustomFile = true;
+      playAudio(false);
+
+      // 현재 HTML 코드 안의 기본 경로 자리에 실제 오디오 데이터(Base64)를 심어서 새 HTML 파일로 생성
+      const rawHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML.replace(
+        "const DEFAULT_SONG = '너만의 속도로 (Remix).mp3';",
+        `const DEFAULT_SONG = '${base64DataUrl}';`
+      );
+      const blob = new Blob([rawHtml], { type: 'text/html;charset=utf-8' });
+      const dlUrl = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = `${BOOK.title.replace(/\s+/g, '_')}_완성본.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(dlUrl);
+
+      showToast(`<b>'${file.name}'</b> 노래가 완전히 탑재된<br>완성본 HTML 파일이 다운로드되었습니다!`);
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // 플립북 페이지를 처음 넘기는 순간 자동으로 음악 재생
+  window.onPageChange = (currentPage) => {
+    if (currentPage > 1 && !autoStarted && !isPlaying) {
+      playAudio(true);
+    }
+  };
+}
+// 🔒 ===== 여기부터는 바꾸지 마세요 (우리 플립북 기본 틀) =====
+
+let PAGES = [];
+const $id = id => document.getElementById(id);
+document.title = BOOK.title;
+$id('hdr-sub').textContent = BOOK.sub;
+$id('hdr-title').textContent = BOOK.title;
+if (BOOK.back) { const b = $id('back-link'); b.href = BOOK.back; b.textContent = '← ' + BOOK.backLabel; b.style.display = 'flex'; }
+
+const SAMPLE = [
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#fdf6ec,#f3e6d3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:120px">🐱</div><div style="font-size:44px;font-weight:800">고양이 반장의 하루</div><div style="font-size:20px;color:#8a7560">예시 그림책</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#fffaf2;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌅</div><div style="font-size:28px;line-height:1.75">아침 해가 골목을 비추면<br>고양이 반장은 제일 먼저<br>순찰을 나서요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#f4f8ff;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#25303a"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🧺</div><div style="font-size:28px;line-height:1.75">시장 할머니의 바구니가<br>기우뚱! 반장이 꼬리로<br>살짝 받쳐 드렸어요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#eef6f1;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#24352c"><div style="font-size:150px;text-align:center;margin:40px 0 50px">☔</div><div style="font-size:28px;line-height:1.75">비가 오는 오후에는<br>처마 밑에서 아이들과<br>빗소리를 들었지요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#1f2540;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#f3eee4"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌙</div><div style="font-size:28px;line-height:1.75">별이 뜨면 반장은<br>지붕 위에서 골목을<br>한 번 더 둘러봐요.</div></div>'},
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#f3e6d3,#fdf6ec);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:30px;font-weight:800">끝</div><div style="font-size:18px;color:#8a7560">우리 플립북 기본 틀 예시</div></div>'}
+];
+
+function setProg(msg){ $id('start-prog').textContent = msg || ''; }
+function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+async function pdfToPages(buf){
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const list = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    setProg(`책을 펼치는 중… ${i} / ${pdf.numPages}쪽`);
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({ scale: 1.8 });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    list.push({ src: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
+  }
+  return list;
+}
+function loadImage(url){ return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; }); }
+async function photosToPages(urls){
+  const W = 1000, H = 1414, pad = 56, list = [];
+  for (let i = 0; i < urls.length; i++) {
+    setProg(`사진을 책에 붙이는 중… ${i + 1} / ${urls.length}장`);
+    const im = await loadImage(urls[i]);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const k = Math.min((W - pad * 2) / im.naturalWidth, (H - pad * 2) / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    list.push({ src: c.toDataURL('image/jpeg', 0.82), w: W, h: H });
+  }
+  return list;
+}
+function showPanel(){ $id('start-panel').classList.remove('book-hidden'); }
+async function openPdfFile(file){
+  try { setProg('PDF를 여는 중…'); PAGES = await pdfToPages(await file.arrayBuffer()); startBook(); }
+  catch (e) { setProg('PDF를 열지 못했어요. 다른 파일로 해 보세요.'); }
+}
+async function openPhotoFiles(files){
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  try { PAGES = await photosToPages(imgs.map(f => URL.createObjectURL(f))); startBook(); }
+  catch (e) { setProg('사진을 불러오지 못했어요.'); }
+}
+$id('pick-pdf').addEventListener('click', () => $id('file-pdf').click());
+$id('pick-photos').addEventListener('click', () => $id('file-photos').click());
+$id('pick-sample').addEventListener('click', () => { PAGES = SAMPLE.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); startBook(); });
+$id('file-pdf').addEventListener('change', e => { if (e.target.files[0]) openPdfFile(e.target.files[0]); });
+$id('file-photos').addEventListener('change', e => openPhotoFiles(e.target.files));
+const panelEl = $id('start-panel');
+panelEl.addEventListener('dragover', e => { e.preventDefault(); panelEl.classList.add('drag'); });
+panelEl.addEventListener('dragleave', () => panelEl.classList.remove('drag'));
+panelEl.addEventListener('drop', e => {
+  e.preventDefault(); panelEl.classList.remove('drag');
+  const fs = [...e.dataTransfer.files];
+  const pdf = fs.find(f => f.type === 'application/pdf');
+  if (pdf) openPdfFile(pdf); else openPhotoFiles(fs);
+});
+
+async function boot(){
+  if (PAGES_HTML.length) { PAGES = PAGES_HTML.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); return startBook(); }
+  if (location.protocol.startsWith('http')) {
+    if (BOOK.photos.length) { try { PAGES = await photosToPages(BOOK.photos); return startBook(); } catch (e) {} }
+    if (BOOK.pdf) {
+      try { const r = await fetch(BOOK.pdf); if (r.ok) { setProg('PDF를 여는 중…'); showPanel(); PAGES = await pdfToPages(await r.arrayBuffer()); return startBook(); } } catch (e) {}
+    }
+  }
+  setProg(''); showPanel();
+}
+
+function startBook(){
+  ['start-panel'].forEach(id => $id(id).classList.add('book-hidden'));
+  ['zoom-viewport', 'controls', 'hint'].forEach(id => $id(id).classList.remove('book-hidden'));
+const TOTAL = PAGES.length;
+const AR_SINGLE = PAGES[0].w / PAGES[0].h;
+const AR_SPREAD = AR_SINGLE * 2;
+function pageSrc(n){ return PAGES[n-1].src; }
+
+const viewport = document.getElementById('zoom-viewport');
+const stageEl = document.getElementById('stage');
+const slotCover = document.getElementById('slot-cover');
+const slotLeft = document.getElementById('slot-left');
+const slotRight = document.getElementById('slot-right');
+const leaf = document.getElementById('flip-leaf');
+const leafFront = document.getElementById('leaf-front');
+const leafBack = document.getElementById('leaf-back');
+const shadeEl = document.getElementById('flip-shade');
+const spineEl = document.getElementById('spine-shadow');
+const pageCountEl = document.getElementById('page-count');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+
+let mode='cover', leftNum=0, rightNum=0, flipping=false;
+
+function updateUI(){
+  if(mode==='cover'){
+    slotCover.style.display='block';
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    paint(slotCover,1);
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    pageCountEl.textContent = `표지 1 / ${TOTAL}`;
+    spineEl.classList.remove('on');
+    btnPrev.disabled=true;
+    btnNext.disabled = TOTAL<2;
+  } else {
+    slotCover.style.display='none';
+    slotLeft.style.display='block';
+    slotRight.style.display='block';
+    paint(slotLeft,leftNum);
+    if(rightNum<=TOTAL){
+      slotRight.style.visibility='visible';
+      paint(slotRight,rightNum);
+      pageCountEl.textContent = `${leftNum} - ${rightNum} / ${TOTAL}`;
+    } else {
+      slotRight.style.visibility='hidden';
+      pageCountEl.textContent = `${leftNum} / ${TOTAL}`;
+    }
+    viewport.style.setProperty('--ar', AR_SPREAD);
+    spineEl.classList.add('on');
+    btnPrev.disabled=false;
+    btnNext.disabled = rightNum>=TOTAL;
+  }
+  layoutZoomedStage();
+  fitAll();
+  if (typeof window.onPageChange === 'function') { try { window.onPageChange(mode === 'cover' ? 1 : leftNum); } catch (e) {} }
+}
+
+function easeInOutCubic(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+
+function animateLeaf(cfg, onDone){
+  flipping = true;
+  leaf.style.left = cfg.left;
+  leaf.style.width = cfg.width;
+  leaf.style.transformOrigin = cfg.origin;
+  paint(leafFront,cfg.front);
+  paint(leafBack,cfg.back);
+  shadeEl.style.left = cfg.left;
+  shadeEl.style.width = cfg.width;
+  shadeEl.style.background = cfg.shadeDir==='right'
+    ? 'linear-gradient(to right, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)'
+    : 'linear-gradient(to left, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)';
+  leaf.style.display='block';
+  leaf.style.transform = `rotateY(${cfg.fromDeg}deg)`;
+  const duration=620;
+  const start=performance.now();
+  const span=cfg.toDeg-cfg.fromDeg;
+  function step(now){
+    const t=Math.min(1,(now-start)/duration);
+    const eased=easeInOutCubic(t);
+    const angle=cfg.fromDeg+span*eased;
+    const lift=Math.sin(t*Math.PI)*7;
+    leaf.style.transform = `rotateY(${angle}deg) translateY(${-lift}px)`;
+    shadeEl.style.opacity = Math.sin(Math.min(1,t)*Math.PI)*0.5;
+    if(t<1){ requestAnimationFrame(step); }
+    else {
+      leaf.style.display='none';
+      shadeEl.style.opacity=0;
+      flipping=false;
+      onDone();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function goNext(){
+  if(flipping) return;
+  if(mode==='cover'){
+    if(TOTAL<2) return;
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:0,toDeg:-180,
+      front:1,back:2,shadeDir:'right'},
+      ()=>{ mode='spread'; leftNum=2; rightNum=3; updateUI(); });
+    return;
+  }
+  if(rightNum>=TOTAL) return;
+  const N=leftNum;
+  const newRight=N+3;
+  if(newRight<=TOTAL){
+    slotRight.style.visibility='visible';
+    paint(slotRight,newRight);
+  } else {
+    slotRight.style.visibility='hidden';
+  }
+  animateLeaf({left:'50%',width:'50%',origin:'left center',fromDeg:0,toDeg:-180,
+    front:N+1,back:N+2,shadeDir:'right'},
+    ()=>{ leftNum=N+2; rightNum=N+3; updateUI(); });
+}
+
+function goPrev(){
+  if(flipping) return;
+  if(mode==='cover') return;
+  if(leftNum<=2){
+    viewport.style.transition='none';
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    void viewport.offsetWidth;
+    viewport.style.transition='';
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:-180,toDeg:0,
+      front:1,back:2,shadeDir:'left'},
+      ()=>{ mode='cover'; updateUI(); });
+    return;
+  }
+  const N=leftNum;
+  paint(slotLeft,N-2);
+  animateLeaf({left:'0%',width:'50%',origin:'right center',fromDeg:0,toDeg:180,
+    front:N,back:N-1,shadeDir:'left'},
+    ()=>{ leftNum=N-2; rightNum=N-1; updateUI(); });
+}
+
+document.getElementById('btn-prev').addEventListener('click', goPrev);
+document.getElementById('btn-next').addEventListener('click', goNext);
+let dragMoved=false;
+document.getElementById('zone-prev').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goPrev(); });
+document.getElementById('zone-next').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goNext(); });
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight') goNext();
+  if(e.key==='ArrowLeft') goPrev();
+  if(e.key==='+'||e.key==='=') setScale(scale+0.25);
+  if(e.key==='-') setScale(scale-0.25);
+  if(e.key==='0') setScale(1);
+  if(e.key==='Escape') setScale(1);
+});
+
+// ── 확대/축소 & 드래그 이동 ──
+const zoomPct = document.getElementById('zoom-pct');
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const MIN_SCALE=1, MAX_SCALE=3.5;
+let scale=1, panX=0, panY=0;
+
+function applyTransform(){
+  stageEl.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+  zoomPct.textContent = Math.round(scale*100)+'%';
+}
+function clampPan(){
+  const w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+  const boundX = Math.max(0, (w*scale - w)/2);
+  const boundY = Math.max(0, (h*scale - h)/2);
+  panX = Math.max(-boundX, Math.min(boundX, panX));
+  panY = Math.max(-boundY, Math.min(boundY, panY));
+}
+function layoutZoomedStage(){
+  const isZoomed = viewport.classList.contains('zoomed');
+  if(!isZoomed){ stageEl.style.width=''; stageEl.style.height=''; return; }
+  const ar = (mode==='cover') ? AR_SINGLE : AR_SPREAD;
+  const pad = 104;
+  const availW = Math.max(200, window.innerWidth - pad);
+  const availH = Math.max(200, window.innerHeight - pad);
+  let w = availH*ar, h = availH;
+  if(w>availW){ w=availW; h=availW/ar; }
+  stageEl.style.width = w+'px';
+  stageEl.style.height = h+'px';
+  fitAll();
+}
+function updateZoomedState(){
+  const isZoomed = scale > 1.001;
+  viewport.classList.toggle('zoomed', isZoomed);
+  document.body.classList.toggle('is-zoomed', isZoomed);
+  layoutZoomedStage();
+  fitAll();
+}
+window.addEventListener('resize', layoutZoomedStage);
+function setScale(next){
+  scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
+  if(scale===1){ panX=0; panY=0; }
+  clampPan();
+  applyTransform();
+  updateZoomedState();
+}
+
+btnZoomIn.addEventListener('click', ()=>setScale(scale+0.25));
+document.getElementById('zoom-exit').addEventListener('click', ()=>setScale(1));
+viewport.addEventListener('click', e=>{ if(e.target===viewport && scale>1) setScale(1); });
+btnZoomOut.addEventListener('click', ()=>setScale(scale-0.25));
+zoomPct.addEventListener('click', ()=>setScale(1));
+
+viewport.addEventListener('wheel', e=>{
+  e.preventDefault();
+  setScale(scale + (e.deltaY<0 ? 0.15 : -0.15));
+}, {passive:false});
+
+let dragging=false, dragStartX=0, dragStartY=0, panStartX=0, panStartY=0;
+function dragStart(x,y){
+  if(scale<=1) return;
+  dragging=true; dragMoved=false;
+  dragStartX=x; dragStartY=y; panStartX=panX; panStartY=panY;
+  stageEl.classList.add('dragging');
+}
+function dragMoveTo(x,y){
+  if(!dragging) return;
+  const dx=x-dragStartX, dy=y-dragStartY;
+  if(Math.abs(dx)+Math.abs(dy)>4) dragMoved=true;
+  panX=panStartX+dx; panY=panStartY+dy;
+  clampPan(); applyTransform();
+}
+function dragEnd(){ dragging=false; stageEl.classList.remove('dragging'); }
+
+viewport.addEventListener('mousedown', e=>dragStart(e.clientX,e.clientY));
+window.addEventListener('mousemove', e=>dragMoveTo(e.clientX,e.clientY));
+window.addEventListener('mouseup', dragEnd);
+
+function touchDist(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); }
+let pinchStartDist=0, pinchStartScale=1;
+viewport.addEventListener('touchstart', e=>{
+  if(e.touches.length===2){
+    pinchStartDist=touchDist(e.touches);
+    pinchStartScale=scale;
+    dragging=false;
+  } else if(e.touches.length===1){
+    dragStart(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchmove', e=>{
+  if(e.touches.length===2){
+    e.preventDefault();
+    setScale(pinchStartScale*(touchDist(e.touches)/pinchStartDist));
+  } else if(e.touches.length===1 && dragging){
+    e.preventDefault();
+    dragMoveTo(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchend', dragEnd);
+
+layoutZoomedStage();
+
+  // ── 기본 틀 추가분: 글/그림 쪽 맞추기 · 바로 가기 · 밀어서 넘기기 ──
+  window.addEventListener('resize', fitAll);
+  viewport.addEventListener('transitionend', fitAll);
+  function goTo(n){
+    if (flipping) return;
+    n = Math.max(1, Math.min(TOTAL, n | 0));
+    if (n === 1) { mode = 'cover'; }
+    else { mode = 'spread'; leftNum = (n % 2 === 0) ? n : n - 1; rightNum = leftNum + 1; }
+    updateUI();
+  }
+  let swipeX = null, swipeY = 0;
+  viewport.addEventListener('touchstart', e => { if (scale <= 1 && e.touches.length === 1) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } else swipeX = null; }, { passive: true });
+  viewport.addEventListener('touchend', e => {
+    if (swipeX === null || scale > 1) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipeX, dy = t.clientY - swipeY;
+    swipeX = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { dragMoved = true; setTimeout(() => { dragMoved = false; }, 400); dx < 0 ? goNext() : goPrev(); }
+  });
+  window.BOOKAPI = { goNext, goPrev, goTo, get total(){ return TOTAL; } };
+  try { extras(); } catch (e) { console.error(e); }
+  updateUI();
+}
+
+function paint(el, n){
+  const p = PAGES[n - 1];
+  if (!p) { el.style.backgroundImage = 'none'; el.innerHTML = ''; return; }
+  if (p.src) { el.innerHTML = ''; el.style.backgroundImage = `url(${p.src})`; return; }
+  el.style.backgroundImage = 'none';
+  el.innerHTML = `<div class="pg-html" style="width:${BOOK.pageW}px;height:${BOOK.pageH}px">${p.html}</div>`;
+  fitOne(el.firstElementChild);
+}
+function fitOne(inner){
+  const st = document.getElementById('stage');
+  const k = (st.offsetHeight || 560) / BOOK.pageH;
+  inner.style.transform = `scale(${k})`;
+}
+function fitAll(){ document.querySelectorAll('#stage .pg-html').forEach(fitOne); }
+
+boot();
+</script>
+</body>
+</html>
